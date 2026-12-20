@@ -27,7 +27,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy import delete, func, insert, select, text, update
 
 from . import analysis, backup, chat, db, knowledge, simulator
 from .metrics import ALL_METRICS, CHECKIN_METRICS, CREW_METRICS
@@ -182,7 +182,14 @@ def _fail(keys):
 # ---------------- missions (hosting / joining) ----------------
 @app.get("/api/health")
 def health():
-    return {"ok": True, "time": db.now().isoformat()}
+    # Runs a tiny query so every ping counts as database activity
+    # (stops the free Supabase project from pausing).
+    try:
+        with db.engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "database unreachable")
+    return {"ok": True, "db": True, "time": db.now().isoformat()}
 
 
 ENV_PATTERN = "^(" + "|".join(knowledge.ENVIRONMENTS) + ")$"
